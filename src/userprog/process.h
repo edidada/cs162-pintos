@@ -33,6 +33,8 @@ struct child_status;
 extern struct lock process_fs_lock;
 
 struct process {
+  uintptr_t heap_start;
+  uintptr_t heap_break;
   struct list descriptors;
   int next_fd;
   struct file* executable;

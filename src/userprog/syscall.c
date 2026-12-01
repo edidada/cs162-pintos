@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <limits.h>
 #include "threads/malloc.h"
+#include "threads/palloc.h"
 #include "filesys/file.h"
 #include "filesys/filesys.h"
 #include "devices/input.h"
@@ -14,6 +15,48 @@
 #include "devices/shutdown.h"
 
 static void syscall_handler(struct intr_frame*);
+
+/* Keep the break unchanged until all new mappings have succeeded. */
+static void* syscall_sbrk(intptr_t increment) {
+  struct process* pcb = thread_current()->pcb;
+  uintptr_t old = pcb->heap_break;
+  int64_t next = (int64_t)old + increment;
+  if (!pcb->heap_start || next < pcb->heap_start || next >= (int64_t)(uintptr_t)PHYS_BASE)
+    return (void*)-1;
+  uintptr_t first = (uintptr_t)pg_round_up((void*)old);
+  uintptr_t end = (uintptr_t)pg_round_up((void*)(uintptr_t)next);
+  if (next > old) {
+    uintptr_t page;
+    for (page = first; page < end; page += PGSIZE) {
+      if (pagedir_get_page(pcb->pagedir, (void*)page))
+        break;
+      void* frame = palloc_get_page(PAL_USER | PAL_ZERO);
+      if (!frame)
+        break;
+      if (!pagedir_set_page(pcb->pagedir, (void*)page, frame, true)) {
+        palloc_free_page(frame);
+        break;
+      }
+    }
+    if (page != end) {
+      while (page > first) {
+        page -= PGSIZE;
+        void* frame = pagedir_get_page(pcb->pagedir, (void*)page);
+        pagedir_clear_page(pcb->pagedir, (void*)page);
+        palloc_free_page(frame);
+      }
+      return (void*)-1;
+    }
+  } else {
+    for (uintptr_t page = end; page < first; page += PGSIZE) {
+      void* frame = pagedir_get_page(pcb->pagedir, (void*)page);
+      pagedir_clear_page(pcb->pagedir, (void*)page);
+      palloc_free_page(frame);
+    }
+  }
+  pcb->heap_break = (uintptr_t)next;
+  return (void*)old;
+}
 
 void syscall_init(void) { intr_register_int(0x30, 3, INTR_ON, syscall_handler, "syscall"); }
 
@@ -68,6 +111,10 @@ static void syscall_handler(struct intr_frame* f) {
   uint32_t* args = f->esp;
   check_buffer(args, 4);
   switch (args[0]) {
+    case SYS_SBRK:
+      check_buffer(args, 8);
+      f->eax = (uint32_t)syscall_sbrk((intptr_t)args[1]);
+      break;
     case SYS_HALT:
       shutdown_power_off();
       break;

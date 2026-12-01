@@ -188,6 +188,8 @@ static void start_fork(void* arg) {
     pcb->main_thread = thread;
     pcb->exit_status = -1;
     pcb->next_fd = parent->next_fd;
+    pcb->heap_start = parent->heap_start;
+    pcb->heap_break = parent->heap_break;
     strlcpy(pcb->process_name, parent->process_name, sizeof pcb->process_name);
     thread->pcb = pcb;
     pcb->pagedir = pagedir_create();
@@ -505,6 +507,9 @@ bool load(const char* file_name, void (**eip)(void), void** esp) {
           }
           if (!load_segment(file, file_page, (void*)mem_page, read_bytes, zero_bytes, writable))
             goto done;
+          uintptr_t segment_end = (uintptr_t)pg_round_up((void*)(phdr.p_vaddr + phdr.p_memsz));
+          if (segment_end > t->pcb->heap_start)
+            t->pcb->heap_start = segment_end;
         } else
           goto done;
         break;
@@ -512,6 +517,7 @@ bool load(const char* file_name, void (**eip)(void), void** esp) {
   }
 
   /* Set up stack. */
+  t->pcb->heap_break = t->pcb->heap_start;
   if (!setup_stack(esp))
     goto done;
 

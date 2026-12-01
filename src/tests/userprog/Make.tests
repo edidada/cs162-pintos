@@ -180,3 +180,6 @@ tests/userprog/fork-keep.output: tests/userprog/fork-keep
 
 tests/userprog/ro-target.output: TEST = tests/userprog/ro-target
 tests/userprog/fork-keep.output: TEST = tests/userprog/fork-keep
+
+tests/userprog_PROGS += tests/userprog/heap-contract
+tests/userprog/heap-contract_SRC = tests/userprog/heap-contract.c

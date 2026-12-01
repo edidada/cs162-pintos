@@ -158,3 +158,4 @@ void sema_up(sema_t* sema) {
 tid_t get_tid(void) { return syscall0(SYS_GET_TID); }
 
 pid_t fork(void) { return syscall0(SYS_FORK); }
+void* sbrk(intptr_t increment) { return (void*)syscall1(SYS_SBRK, increment); }

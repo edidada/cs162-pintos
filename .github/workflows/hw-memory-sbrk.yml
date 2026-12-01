@@ -1,0 +1,33 @@
+name: CS162 Memory Pintos sbrk
+on:
+  push:
+    branches: [edidada/hw-memory-sbrk]
+  workflow_dispatch:
+jobs:
+  heap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc-multilib qemu-system-x86
+      - name: Build and exercise real user heap under QEMU
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          git rev-parse HEAD > evidence/commit.txt
+          export PATH="$PWD/src/utils:$PATH"
+          chmod +x src/utils/pintos*
+          make -C src/utils setitimer-helper
+          make -C src/userprog > evidence/build.txt 2>&1
+          cd src/userprog/build
+          make tests/userprog/heap-contract >> ../../../evidence/build.txt 2>&1
+          pintos -v -k -T 120 -m 16 --qemu --filesys-size=2 -p tests/userprog/heap-contract -a heap-contract -- -q -f run heap-contract > ../../../evidence/heap.txt 2>&1
+          grep -q 'HEAP CONTRACT PASSED' ../../../evidence/heap.txt
+          grep -q 'heap-contract: exit(0)' ../../../evidence/heap.txt
+          make check 2>&1 | tee ../../../evidence/regression.txt
+          ! grep -q '^FAIL' ../../../evidence/regression.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cs162-memory-sbrk-evidence
+          path: evidence/

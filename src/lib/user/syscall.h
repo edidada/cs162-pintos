@@ -64,5 +64,6 @@ bool isdir(int fd);
 int inumber(int fd);
 
 pid_t fork(void);
+void* sbrk(intptr_t increment);
 
 #endif /* lib/user/syscall.h */
